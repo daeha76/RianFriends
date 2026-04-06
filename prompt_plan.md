@@ -1,7 +1,15 @@
 # RianFriends 구현 계획
 
 > 승인일: 2026-03-08
-> 총 예상 기간: 18주
+> 최종 업데이트: 2026-04-06 (Collection 도메인, 2D 스프라이트 방향 반영)
+> 총 예상 기간: 20주
+
+## 방향성 확정 (2026-04-06)
+- **캐릭터 스타일**: 치비/Q-버전, 2~3등신, 파스텔 팔레트 (`docs/character-bible.md`)
+- **IP 전략**: 독자 캐릭터 IP 창작 (Lumina Friends). 기존 IP 모방 금지
+- **획득 방식**: 대화량 기반 해금 (`docs/unlock-rules.md`)
+- **에셋 방식**: 2D 스프라이트 + 런타임 레이어 합성 (`docs/avatar-layer-spec.md`)
+- **초기 로스터**: 8종 (Nabi, Dodam, Pangpang, Saeum, Byeolim, Mareum, Gomul, Ola)
 
 ## 전체 Phase 요약
 
@@ -10,7 +18,8 @@
 | 0 | 1주 | 솔루션 초기화, CI 파이프라인 |
 | 1 | 3주 | 소셜 로그인 (Identity + 기반 인프라) |
 | 2 | 6주 | AI 친구 대화 (Friend + Memory + Conversation + Learning) |
-| 3 | 3주 | 아바타 + 기상 알람 (Avatar + Notification) |
+| **2.5** | **2주** | **Collection (FriendCatalog + Unlock + Avatar Layer)** |
+| 3 | 3주 | 아바타 기능 + 기상 알람 (꾸미기 + Notification) |
 | 4 | 3주 | 인앱 결제 + 앱스토어 제출 준비 (Billing) |
 | 5 | 2주 | Azure 배포 + 운영 모니터링 |
 
@@ -57,10 +66,12 @@ dotnet new sln --format slnx -n RianFriends
 - `.editorconfig`
 
 ### Phase 0 산출물
-- [ ] 빌드 성공하는 빈 솔루션 (`dotnet build` 0 errors)
-- [ ] Architecture.Tests 레이어 의존성 테스트 통과
-- [ ] GitHub Actions CI 파이프라인 (build + test)
-- [ ] README.md (개발 환경 셋업 가이드)
+- [x] 빌드 성공하는 빈 솔루션 (`dotnet build` 0 errors)
+- [x] Architecture.Tests 레이어 의존성 테스트 통과
+- [x] GitHub Actions CI 파이프라인 (build + test)
+- [x] README.md (개발 환경 셋업 가이드)
+- [ ] **RianFriends.App (MAUI Blazor Hybrid) 프로젝트 추가** — 누락
+- [ ] **RianFriends.Contracts 공유 프로젝트 추가** — 누락
 
 ---
 
@@ -88,8 +99,9 @@ users
 ```
 
 ### Phase 1 산출물
-- [ ] 소셜 로그인 → 토큰 발급 → API 호출 흐름 동작
-- [ ] 첫 번째 EF Core Migration 적용
+- [x] 첫 번째 EF Core Migration 적용 (`InitialCreate`, `AddPhase2And3Tables`)
+- [x] Hybrid Auth (자체 JWT + Supabase 검증) 구현
+- [ ] 소셜 로그인 3종(Google/Apple/Kakao) 통합 E2E 검증
 
 ---
 
@@ -114,6 +126,7 @@ users
 - 언어 레벨 평가 (10회마다 배치)
 
 ### Phase 2 산출물
+- [~] Friend/Memory/Conversation 도메인 엔티티 존재 (세부 핸들러/스트리밍 미구현)
 - [ ] AI 친구와 실제 대화 가능 (스트리밍 포함)
 - [ ] Code-Switching 파싱 결과 채팅 화면 표시
 - [ ] 공감 모드 전환 동작
@@ -121,7 +134,44 @@ users
 
 ---
 
-## Phase 3: Avatar + Notification (3주)
+## Phase 2.5: Collection — FriendCatalog + Unlock + Avatar Layer (2주, 신규)
+
+> 참조 문서:
+> - `docs/character-bible.md` — 8종 캐릭터 메타데이터
+> - `docs/unlock-rules.md` — 해금 규칙, DB 스키마
+> - `docs/avatar-layer-spec.md` — 2D 레이어 합성 스펙
+
+### 도메인: Friend Collection
+- `FriendCatalog` (마스터 데이터, 8종 시드)
+- `UnlockCondition` + `UnlockRequirement` (Polymorphic 조건)
+- `FriendUnlockStatus` (사용자별 해금 상태)
+- `FriendUnlockedEvent` 도메인 이벤트
+- `CheckFriendUnlocksHandler` — `MessageSentEvent` 구독, 비동기
+
+### 도메인: Avatar Layer
+- `Avatar` 엔티티 확장: `CatalogId`, `FaceState`, `EquippedOutfitId` 등
+- `FaceState` enum (Idle/Happy/Sad/Sleepy/Excited/Hungry)
+- `AvatarFaceChangedEvent`
+- `AvatarComposer` — 매니페스트 기반 레이어 정렬
+- `ManifestLoader` — JSON 로드 + 캐싱
+
+### DB 변경
+- `users` 테이블: `total_messages_sent`, `empathy_mode_used_count` 집계 컬럼 추가
+- 신규 테이블: `friend_catalog`, `friend_unlock_status`
+- `avatars` 테이블 컬럼 추가: `catalog_id`, `current_face`, `equipped_*`
+- EF Core Migration 추가: `AddCollectionAndAvatarLayer`
+
+### Phase 2.5 산출물
+- [ ] Friend 해금 도메인 + Unit Tests (TDD) 통과
+- [ ] Avatar 레이어 도메인 + Unit Tests 통과
+- [ ] `friend_catalog` 시드 데이터 (8종) 커밋
+- [ ] `CheckFriendUnlocksHandler` 통합 테스트
+- [ ] `AvatarCanvas.razor` 컴포넌트 (에셋 플레이스홀더)
+- [ ] Nabi 1종 플레이스홀더 에셋 + manifest.json
+
+---
+
+## Phase 3: Avatar 꾸미기 + Notification (3주)
 
 ### 도메인: Avatar
 - `Avatar`, `Snack` 엔티티
@@ -179,7 +229,8 @@ users
 
 users, friends, friend_memories, conversation_sessions, messages,
 language_levels, word_book_entries, avatars, snacks,
-wake_up_alarms, device_tokens, user_quotas, subscriptions, audit_logs
+wake_up_alarms, device_tokens, user_quotas, subscriptions, audit_logs,
+friend_catalog, friend_unlock_status (Phase 2.5 신규)
 
 ---
 
